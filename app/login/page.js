@@ -203,7 +203,7 @@ export default function LoginPage() {
       document.cookie = `user_campus=${encodeURIComponent(selectedCampus)}; path=/`;
       document.cookie = `user_dept=${encodeURIComponent(hodDept)}; path=/`;
 
-      router.push(getTargetRoute(role));
+      window.location.href = getTargetRoute(role);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -263,7 +263,7 @@ export default function LoginPage() {
           onClick={() => router.push('/')}
           className="text-xs text-amber-400 hover:underline border border-amber-500/30 px-3 py-1.5 rounded bg-amber-500/10"
         >
-          ← Back to Institution Website
+          â† Back to Institution Website
         </button>
       </header>
 
@@ -320,7 +320,7 @@ export default function LoginPage() {
                 }}
                 className="text-xs text-amber-400 hover:underline"
               >
-                {isForgotMode ? '← Back to Login' : 'Create / Forgot Password'}
+                {isForgotMode ? 'â† Back to Login' : 'Create / Forgot Password'}
               </button>
             </div>
 
@@ -554,7 +554,7 @@ export default function LoginPage() {
       </main>
 
       <footer className="border-t border-slate-800 pt-4 text-center text-xs text-slate-400">
-        Chigilar Educational Institutions © 2026 • Email Verification Powered Stack
+        Chigilar Educational Institutions Â© 2026 â€¢ Email Verification Powered Stack
       </footer>
     </div>
   );
