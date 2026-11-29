@@ -1,38 +1,35 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { sendRealSMS } from '@/lib/sms';
+import { sendEmailOTP } from '@/lib/email';
 
 export async function POST(request) {
   try {
-    const { identifier, mobile, purpose = '2FA_LOGIN' } = await request.json();
+    const { identifier, email, purpose = '2FA_LOGIN' } = await request.json();
 
     if (!identifier || !identifier.trim()) {
-      return NextResponse.json({ success: false, message: 'Username is required.' }, { status: 400 });
+      return NextResponse.json({ success: false, message: 'Account username is required.' }, { status: 400 });
     }
 
-    if (!mobile || !mobile.trim()) {
-      return NextResponse.json({ success: false, message: 'Mobile number is required to send OTP.' }, { status: 400 });
+    if (!email || !email.trim() || !email.includes('@')) {
+      return NextResponse.json({ success: false, message: 'Valid Email ID is required to receive OTP.' }, { status: 400 });
     }
 
-    const cleanInputMobile = mobile.replace(/\D/g, '').slice(-10);
-    if (cleanInputMobile.length !== 10) {
-      return NextResponse.json({ success: false, message: 'Please enter a valid 10-digit mobile number.' }, { status: 400 });
-    }
+    const cleanInputEmail = email.trim().toLowerCase();
 
     // 1. Check account existence
-    const users = await query('SELECT username, mobile, role, campus FROM users WHERE LOWER(username) = LOWER(?)', [identifier.trim()]);
+    const users = await query('SELECT username, email, role, campus FROM users WHERE LOWER(username) = LOWER(?)', [identifier.trim()]);
     if (!users || users.length === 0) {
       return NextResponse.json({ success: false, message: 'Account username not found.' }, { status: 404 });
     }
 
     const user = users[0];
-    const registeredMobile = (user.mobile || '').replace(/\D/g, '').slice(-10);
+    const registeredEmail = (user.email || '').trim().toLowerCase();
 
-    // 2. Mobile validation against registered database record
-    if (registeredMobile && registeredMobile !== cleanInputMobile) {
+    // 2. Email validation against database records
+    if (registeredEmail && registeredEmail !== cleanInputEmail) {
       return NextResponse.json({
         success: false,
-        message: 'Entered mobile number does not match registered account records.'
+        message: 'Entered Email ID does not match registered account records.'
       }, { status: 400 });
     }
 
@@ -49,19 +46,19 @@ export async function POST(request) {
     // 5. Audit Log
     await query(
       'INSERT INTO audit_logs (acting_user, role, campus, action_type, target_entity, details) VALUES (?, ?, ?, ?, ?, ?)',
-      [identifier.trim(), 'SYSTEM_AUTH', 'GLOBAL', 'OTP_REQUESTED', purpose, JSON.stringify({ mobile: cleanInputMobile })]
+      [identifier.trim(), 'SYSTEM_AUTH', 'GLOBAL', 'OTP_REQUESTED', purpose, JSON.stringify({ email: cleanInputEmail })]
     );
 
-    // 6. Send Real SMS
-    const targetMobile = registeredMobile || cleanInputMobile;
-    const smsStatus = await sendRealSMS(targetMobile, otpCode);
+    // 6. Dispatch Email OTP
+    const targetEmail = registeredEmail || cleanInputEmail;
+    const emailStatus = await sendEmailOTP(targetEmail, otpCode, purpose === 'PASSWORD_RESET' ? 'Password Reset' : '2FA Login');
 
     return NextResponse.json({
       success: true,
-      message: smsStatus.simulated
-        ? `OTP generated for ${identifier} (Simulated mode).`
-        : `OTP sent successfully via SMS to +91 ******${targetMobile.slice(-4)}`,
-      otpSentTo: targetMobile
+      message: emailStatus.simulated
+        ? `OTP generated for ${identifier} (Dev Simulation Mode).`
+        : `OTP sent successfully to email: ${targetEmail}`,
+      emailSentTo: targetEmail
     });
 
   } catch (err) {

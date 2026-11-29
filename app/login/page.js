@@ -14,7 +14,7 @@ export default function LoginPage() {
   const [direction, setDirection] = useState('CHAIRMAN_BOARD');
   const [username, setUsername] = useState('chairman_demo');
   const [password, setPassword] = useState('demo@123');
-  const [mobileNumber, setMobileNumber] = useState('');
+  const [emailId, setEmailId] = useState('chigilarnishanth687@gmail.com');
   const [otpCode, setOtpCode] = useState('');
 
   const [isForgotMode, setIsForgotMode] = useState(false);
@@ -64,21 +64,43 @@ export default function LoginPage() {
     setMessage('');
     setError('');
     
-    if (dirId === 'CHAIRMAN_BOARD') setUsername('chairman_demo');
-    else if (dirId === 'ADMISSION_OFFICE') setUsername('ckm_admission_1');
-    else if (dirId === 'TRUST_OFFICE') setUsername('ckm_trust_1');
-    else if (dirId === 'EMPLOYEES') setUsername(`${empSubRole.toLowerCase()}_demo`);
-    else if (dirId === 'STUDENT') setUsername('24CEI101');
+    if (dirId === 'CHAIRMAN_BOARD') {
+      setUsername('chairman_demo');
+      setEmailId('chigilarnishanth687@gmail.com');
+    } else if (dirId === 'ADMISSION_OFFICE') {
+      setUsername('ckm_admission_1');
+      setEmailId('admission@chigilar.edu.in');
+    } else if (dirId === 'TRUST_OFFICE') {
+      setUsername('ckm_trust_1');
+      setEmailId('trust@chigilar.edu.in');
+    } else if (dirId === 'EMPLOYEES') {
+      setUsername('ckm_teacher_1');
+      setEmailId('teacher1@chigilar.edu.in');
+    } else if (dirId === 'STUDENT') {
+      setUsername('24CEI101');
+      setEmailId('student@chigilar.edu.in');
+    }
   };
 
   const handleSubRoleChange = (sub) => {
     setEmpSubRole(sub);
     setOtpSent(false);
-    if (sub === 'HOD') setUsername('ckm_hod_chem');
-    else if (sub === 'PRINCIPAL') setUsername('ckm_principal_1');
-    else if (sub === 'ADMIN') setUsername('ckm_admin_1');
-    else if (sub === 'NON_TEACHING_STAFF') setUsername('ckm_staff_1');
-    else setUsername('ckm_teacher_1');
+    if (sub === 'HOD') {
+      setUsername('ckm_hod_chem');
+      setEmailId('hod_chem@chigilar.edu.in');
+    } else if (sub === 'PRINCIPAL') {
+      setUsername('ckm_principal_1');
+      setEmailId('principal@chigilar.edu.in');
+    } else if (sub === 'ADMIN') {
+      setUsername('ckm_admin_1');
+      setEmailId('PES1UG24CS302@stu.pes.edu');
+    } else if (sub === 'NON_TEACHING_STAFF') {
+      setUsername('ckm_staff_1');
+      setEmailId('staff1@chigilar.edu.in');
+    } else {
+      setUsername('ckm_teacher_1');
+      setEmailId('teacher1@chigilar.edu.in');
+    }
   };
 
   const getEffectiveRole = () => {
@@ -114,8 +136,8 @@ export default function LoginPage() {
       setError('Please enter your account username.');
       return;
     }
-    if (!mobileNumber.trim()) {
-      setError('Please enter your 10-digit registered mobile number to receive OTP.');
+    if (!emailId.trim() || !emailId.includes('@')) {
+      setError('Please enter your valid registered Email ID.');
       return;
     }
 
@@ -125,11 +147,11 @@ export default function LoginPage() {
       const res = await fetch('/api/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: username, mobile: mobileNumber, purpose })
+        body: JSON.stringify({ identifier: username, email: emailId, purpose })
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.message || 'Failed to send OTP.');
+        throw new Error(data.message || 'Failed to send Email OTP.');
       }
       setOtpSent(true);
       setMessage(data.message);
@@ -151,7 +173,7 @@ export default function LoginPage() {
     }
 
     if (!otpCode || otpCode.length !== 6) {
-      setError('Please enter the 6-digit OTP sent to your mobile phone.');
+      setError('Please enter the 6-digit OTP sent to your Email ID.');
       return;
     }
 
@@ -200,7 +222,7 @@ export default function LoginPage() {
     }
 
     if (!otpCode || otpCode.length !== 6) {
-      setError('Please enter the 6-digit OTP code.');
+      setError('Please enter the 6-digit Email OTP.');
       return;
     }
     if (!newPassword || newPassword.length < 6) {
@@ -251,7 +273,7 @@ export default function LoginPage() {
           <div className="mb-4">
             <h2 className="text-xl font-bold text-slate-100">Institutional Sign In</h2>
             <p className="text-xs text-slate-400 mt-1">
-              Select target portal, provide account username & mobile number first to send 6-digit SMS OTP.
+              Provide account username & registered Email ID to send 6-digit Email verification OTP.
             </p>
           </div>
 
@@ -385,25 +407,25 @@ export default function LoginPage() {
                   />
                 </div>
 
-                {/* Mandatory Mobile Entry */}
+                {/* Email Entry */}
                 <div>
                   <div className="flex justify-between items-center mb-1">
-                    <label className="block text-xs font-medium text-amber-400">Registered Mobile Number (Required for SMS OTP)</label>
+                    <label className="block text-xs font-medium text-amber-400">Registered Email ID (Required for Email OTP)</label>
                     {otpSent && (
                       <button
                         type="button"
                         onClick={requestOtp}
                         className="text-[11px] text-amber-400 hover:underline"
                       >
-                        Resend SMS
+                        Resend Email
                       </button>
                     )}
                   </div>
                   <input
-                    type="tel"
-                    value={mobileNumber}
-                    onChange={(e) => setMobileNumber(e.target.value)}
-                    placeholder="Enter 10-digit mobile number (e.g. 9900000005)"
+                    type="email"
+                    value={emailId}
+                    onChange={(e) => setEmailId(e.target.value)}
+                    placeholder="Enter registered Email ID"
                     className="w-full bg-slate-950 border border-amber-500/40 rounded px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                     required
                   />
@@ -411,13 +433,13 @@ export default function LoginPage() {
 
                 {otpSent && (
                   <div>
-                    <label className="block text-xs font-medium text-amber-400 mb-1">Enter 6-Digit SMS OTP</label>
+                    <label className="block text-xs font-medium text-amber-400 mb-1">Enter 6-Digit Email OTP</label>
                     <input
                       type="text"
                       maxLength={6}
                       value={otpCode}
                       onChange={(e) => setOtpCode(e.target.value)}
-                      placeholder="6-Digit Mobile OTP"
+                      placeholder="6-Digit Email OTP"
                       className="w-full bg-slate-950 border border-amber-500 rounded px-3 py-2 text-center text-sm font-mono tracking-widest text-amber-400 focus:outline-none"
                       required
                     />
@@ -432,7 +454,7 @@ export default function LoginPage() {
                       disabled={loading}
                       className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded text-xs transition-colors disabled:opacity-50"
                     >
-                      {loading ? 'Sending SMS OTP...' : 'Step 1: Verify Mobile & Send SMS OTP'}
+                      {loading ? 'Sending Email OTP...' : 'Step 1: Verify Email & Send OTP'}
                     </button>
                   ) : (
                     <button
@@ -449,7 +471,7 @@ export default function LoginPage() {
               /* FORGOT / RESET PASSWORD FORM */
               <form onSubmit={handleResetSubmit} className="space-y-4">
                 <p className="text-xs text-slate-400">
-                  Enter your registered username and 10-digit mobile number to send a reset OTP via SMS.
+                  Enter your registered username and Email ID to receive a password reset OTP.
                 </p>
 
                 <div>
@@ -465,12 +487,12 @@ export default function LoginPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-amber-400 mb-1">Registered Mobile Number</label>
+                  <label className="block text-xs font-medium text-amber-400 mb-1">Registered Email ID</label>
                   <input
-                    type="tel"
-                    value={mobileNumber}
-                    onChange={(e) => setMobileNumber(e.target.value)}
-                    placeholder="Enter 10-digit registered mobile number"
+                    type="email"
+                    value={emailId}
+                    onChange={(e) => setEmailId(e.target.value)}
+                    placeholder="Enter registered Email ID"
                     className="w-full bg-slate-950 border border-amber-500/40 rounded px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
                     required
                   />
@@ -479,7 +501,7 @@ export default function LoginPage() {
                 {otpSent && (
                   <>
                     <div>
-                      <label className="block text-xs font-medium text-amber-400 mb-1">Enter 6-Digit SMS OTP</label>
+                      <label className="block text-xs font-medium text-amber-400 mb-1">Enter 6-Digit Email OTP</label>
                       <input
                         type="text"
                         maxLength={6}
@@ -513,7 +535,7 @@ export default function LoginPage() {
                       disabled={loading}
                       className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded text-xs transition-colors disabled:opacity-50"
                     >
-                      {loading ? 'Sending Reset SMS...' : 'Request Reset OTP via SMS'}
+                      {loading ? 'Sending Reset Email...' : 'Request Reset OTP via Email'}
                     </button>
                   ) : (
                     <button
@@ -532,7 +554,7 @@ export default function LoginPage() {
       </main>
 
       <footer className="border-t border-slate-800 pt-4 text-center text-xs text-slate-400">
-        Chigilar Educational Institutions © 2026 • 24/7 Cloud Stack powered by Neon PostgreSQL & Vercel
+        Chigilar Educational Institutions © 2026 • Email Verification Powered Stack
       </footer>
     </div>
   );
