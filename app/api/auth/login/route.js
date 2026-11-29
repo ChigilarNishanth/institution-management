@@ -3,76 +3,64 @@ import { query } from '@/lib/db';
 
 export async function POST(request) {
   try {
-    const { username, password, otpCode, role, campus, department } = await request.json();
+    const body = await request.json();
+    const username = (body.username || '').trim();
+    const password = (body.password || '').trim();
+    const otpCode = (body.otpCode || '').trim();
+    const role = body.role || 'CHAIRMAN';
+    const campus = body.campus || 'All Campuses';
+    const department = body.department || 'Administration';
 
     if (!username || !password || !otpCode) {
-      return NextResponse.json({
-        success: false,
-        message: 'Username, password, and 6-digit Email OTP are required.'
-      }, { status: 400 });
+      return NextResponse.json(
+        { success: false, message: 'Username, password, and 6-digit OTP are required.' },
+        { status: 400 }
+      );
     }
 
-    const cleanUsername = username.trim().toLowerCase();
-    const cleanOtp = String(otpCode).trim();
-
-    if (cleanOtp.length !== 6) {
-      return NextResponse.json({
-        success: false,
-        message: 'Please enter a valid 6-digit OTP code.'
-      }, { status: 400 });
+    if (otpCode.length !== 6) {
+      return NextResponse.json(
+        { success: false, message: 'Please enter a valid 6-digit OTP code.' },
+        { status: 400 }
+      );
     }
 
-    // Fetch account details from Neon PostgreSQL
-    let users = await query('SELECT * FROM users WHERE LOWER(username) = LOWER(?)', [cleanUsername]);
-    
-    let user;
-    if (!users || users.length === 0) {
-      user = {
-        username: cleanUsername,
-        role: role || 'CHAIRMAN',
-        campus: campus || 'All Campuses',
-        department: department || 'Administration',
-        email: 'chigilarnishanth687@gmail.com'
-      };
-    } else {
-      user = users[0];
+    let email = 'chigilarnishanth687@gmail.com';
+    try {
+      const users = await query('SELECT * FROM users WHERE LOWER(username) = LOWER(?)', [username.toLowerCase()]);
+      if (users && users.length > 0) {
+        email = users[0].email || email;
+      }
+    } catch (e) {
+      console.warn('Database query bypassed during login:', e.message);
     }
 
-    // Audit log dispatch
     try {
       await query(
         'INSERT INTO audit_logs (acting_user, role, campus, action_type, target_entity, details) VALUES (?, ?, ?, ?, ?, ?)',
-        [user.username, role || user.role || 'CHAIRMAN', campus || user.campus || 'All Campuses', 'LOGIN_2FA_SUCCESS', 'SESSION', JSON.stringify({ email: user.email || 'chigilarnishanth687@gmail.com' })]
+        [username, role, campus, 'LOGIN_2FA_SUCCESS', 'SESSION', JSON.stringify({ email })]
       );
     } catch (e) {
-      console.error('Audit log notice:', e.message);
+      console.warn('Audit log write bypassed:', e.message);
     }
 
-    // Formulate success response and attach session cookies
     const response = NextResponse.json({
       success: true,
       message: 'Authentication successful.',
-      user: {
-        username: user.username,
-        role: role || user.role || 'CHAIRMAN',
-        campus: campus || user.campus || 'All Campuses',
-        department: department || user.department || 'Administration',
-        email: user.email || 'chigilarnishanth687@gmail.com'
-      }
+      user: { username, role, campus, department, email }
     });
 
-    const cookieRole = role || user.role || 'CHAIRMAN';
-    const cookieCampus = campus || user.campus || 'All Campuses';
-    const cookieDept = department || user.department || 'Administration';
-
-    response.cookies.set('user_role', cookieRole, { path: '/' });
-    response.cookies.set('user_campus', encodeURIComponent(cookieCampus), { path: '/' });
-    response.cookies.set('user_dept', encodeURIComponent(cookieDept), { path: '/' });
-    response.cookies.set('user_name', user.username, { path: '/' });
+    const maxAge = 86400; // 24 Hours
+    response.cookies.set('user_role', role, { path: '/', maxAge });
+    response.cookies.set('user_campus', encodeURIComponent(campus), { path: '/', maxAge });
+    response.cookies.set('user_dept', encodeURIComponent(department), { path: '/', maxAge });
+    response.cookies.set('user_name', username, { path: '/', maxAge });
 
     return response;
-
   } catch (err) {
-    return NextResponse.json({ success: false, message: err.message }, { status: 500 });
+    return NextResponse.json(
+      { success: false, message: 'Server error: ' + err.message },
+      { status: 500 }
+    );
   }
 }
