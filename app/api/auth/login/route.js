@@ -32,7 +32,7 @@ export async function POST(request) {
         email = users[0].email || email;
       }
     } catch (e) {
-      console.warn('Database query bypassed during login:', e.message);
+      console.warn('Database query bypassed:', e.message);
     }
 
     try {

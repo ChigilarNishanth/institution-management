@@ -199,9 +199,10 @@ export default function LoginPage() {
         throw new Error(data.message || 'Login verification failed.');
       }
 
-      document.cookie = `user_role=${role}; path=/`;
-      document.cookie = `user_campus=${encodeURIComponent(selectedCampus)}; path=/`;
-      document.cookie = `user_dept=${encodeURIComponent(hodDept)}; path=/`;
+      const maxAge = 86400;
+      document.cookie = `user_role=${role}; path=/; max-age=${maxAge}`;
+      document.cookie = `user_campus=${encodeURIComponent(selectedCampus)}; path=/; max-age=${maxAge}`;
+      document.cookie = `user_dept=${encodeURIComponent(hodDept)}; path=/; max-age=${maxAge}`;
 
       window.location.assign(getTargetRoute(role));
     } catch (err) {
@@ -263,7 +264,7 @@ export default function LoginPage() {
           onClick={() => router.push('/')}
           className="text-xs text-amber-400 hover:underline border border-amber-500/30 px-3 py-1.5 rounded bg-amber-500/10"
         >
-          Ã¢â€ Â Back to Institution Website
+          ← Back to Institution Website
         </button>
       </header>
 
@@ -320,7 +321,7 @@ export default function LoginPage() {
                 }}
                 className="text-xs text-amber-400 hover:underline"
               >
-                {isForgotMode ? 'Ã¢â€ Â Back to Login' : 'Create / Forgot Password'}
+                {isForgotMode ? '← Back to Login' : 'Create / Forgot Password'}
               </button>
             </div>
 
@@ -554,7 +555,7 @@ export default function LoginPage() {
       </main>
 
       <footer className="border-t border-slate-800 pt-4 text-center text-xs text-slate-400">
-        Chigilar Educational Institutions Ã‚Â© 2026 Ã¢â‚¬Â¢ Email Verification Powered Stack
+        Chigilar Educational Institutions © 2026 • Email Verification Powered Stack
       </footer>
     </div>
   );
