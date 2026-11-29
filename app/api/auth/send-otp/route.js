@@ -1,77 +1,70 @@
 import { NextResponse } from 'next/server';
-import crypto from 'crypto';
 import { query } from '@/lib/db';
-import { logAuditEvent } from '@/lib/auditLogger';
-
-const memOtpStore = globalThis.__ceiOtpStore || new Map();
-globalThis.__ceiOtpStore = memOtpStore;
+import { sendRealSMS } from '@/lib/sms';
 
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const { identifier, purpose = '2FA_LOGIN', mobileNumber } = body;
+    const { identifier, mobile, purpose = '2FA_LOGIN' } = await request.json();
 
-    if (!identifier || !String(identifier).trim()) {
-      return NextResponse.json(
-        { success: false, message: 'Identifier is required.' },
-        { status: 400 }
-      );
+    if (!identifier || !identifier.trim()) {
+      return NextResponse.json({ success: false, message: 'Username is required.' }, { status: 400 });
     }
 
-    const cleanId = String(identifier).trim().toLowerCase();
-    const cleanPurpose = String(purpose || '2FA_LOGIN').trim().toUpperCase();
-    const otp = String(crypto.randomInt(100000, 999999));
-    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
-
-    memOtpStore.set(`${cleanPurpose}:${cleanId}`, { otp, expiresAt: expiresAt.getTime() });
-
-    try {
-      await query(
-        `INSERT INTO otps (identifier, otp_code, purpose, expires_at) VALUES (?, ?, ?, ?)`,
-        [cleanId, otp, cleanPurpose, expiresAt]
-      );
-    } catch (dbErr) {
-      console.warn('OTP DB insert fallback:', dbErr.message);
+    if (!mobile || !mobile.trim()) {
+      return NextResponse.json({ success: false, message: 'Mobile number is required to send OTP.' }, { status: 400 });
     }
 
-    const apiKey = process.env.SMS_API_KEY;
-    let smsDispatched = false;
-    if (apiKey && mobileNumber) {
-      try {
-        const smsRes = await fetch('https://api.msg91.com/api/v5/otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', authkey: apiKey },
-          body: JSON.stringify({
-            template_id: process.env.SMS_TEMPLATE_ID || 'CEI_OTP_VERIFY',
-            mobile: mobileNumber,
-            otp
-          })
-        });
-        smsDispatched = smsRes.ok;
-      } catch (err) {
-        console.error('SMS Gateway Error:', err);
-      }
+    const cleanInputMobile = mobile.replace(/\D/g, '').slice(-10);
+    if (cleanInputMobile.length !== 10) {
+      return NextResponse.json({ success: false, message: 'Please enter a valid 10-digit mobile number.' }, { status: 400 });
     }
 
-    await logAuditEvent({
-      actingUser: cleanId,
-      role: 'SYSTEM_AUTH',
-      campus: 'GLOBAL',
-      actionType: 'OTP_REQUESTED',
-      targetEntity: cleanPurpose,
-      details: { smsDispatched }
-    }).catch(() => {});
+    // 1. Check account existence
+    const users = await query('SELECT username, mobile, role, campus FROM users WHERE LOWER(username) = LOWER(?)', [identifier.trim()]);
+    if (!users || users.length === 0) {
+      return NextResponse.json({ success: false, message: 'Account username not found.' }, { status: 404 });
+    }
+
+    const user = users[0];
+    const registeredMobile = (user.mobile || '').replace(/\D/g, '').slice(-10);
+
+    // 2. Mobile validation against registered database record
+    if (registeredMobile && registeredMobile !== cleanInputMobile) {
+      return NextResponse.json({
+        success: false,
+        message: 'Entered mobile number does not match registered account records.'
+      }, { status: 400 });
+    }
+
+    // 3. Generate 6-digit OTP
+    const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
+
+    // 4. Save to OTP table
+    await query(
+      'INSERT INTO otps (identifier, otp_code, purpose, expires_at) VALUES (?, ?, ?, ?)',
+      [identifier.trim(), otpCode, purpose, expiresAt]
+    );
+
+    // 5. Audit Log
+    await query(
+      'INSERT INTO audit_logs (acting_user, role, campus, action_type, target_entity, details) VALUES (?, ?, ?, ?, ?, ?)',
+      [identifier.trim(), 'SYSTEM_AUTH', 'GLOBAL', 'OTP_REQUESTED', purpose, JSON.stringify({ mobile: cleanInputMobile })]
+    );
+
+    // 6. Send Real SMS
+    const targetMobile = registeredMobile || cleanInputMobile;
+    const smsStatus = await sendRealSMS(targetMobile, otpCode);
 
     return NextResponse.json({
       success: true,
-      message: smsDispatched
-        ? `OTP dispatched to mobile linked to ${identifier}.`
-        : `6-digit OTP generated for ${identifier}.`,
-      expiresInSeconds: 300,
-      devOtp: process.env.NODE_ENV !== 'production' || !apiKey ? otp : undefined
+      message: smsStatus.simulated
+        ? `OTP generated for ${identifier} (Simulated mode).`
+        : `OTP sent successfully via SMS to +91 ******${targetMobile.slice(-4)}`,
+      otpSentTo: targetMobile
     });
+
   } catch (err) {
-    console.error('Send OTP Error:', err);
-    return NextResponse.json({ success: false, message: 'Failed to generate OTP.' }, { status: 500 });
+    return NextResponse.json({ success: false, message: err.message }, { status: 500 });
   }
 }

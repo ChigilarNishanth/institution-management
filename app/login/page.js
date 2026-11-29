@@ -1,42 +1,31 @@
 'use client';
+
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { ALL_DEPARTMENTS } from '@/lib/campusData';
 
 export default function LoginPage() {
-  const [direction, setDirection] = useState('EMPLOYEES');
+  const router = useRouter();
+
   const [selectedCampus, setSelectedCampus] = useState('Chikmagalur Main Campus');
   const [empSubRole, setEmpSubRole] = useState('TEACHING_STAFF');
   const [hodDept, setHodDept] = useState('Chemistry');
-  const [username, setUsername] = useState('employee_demo');
+
+  const [direction, setDirection] = useState('CHAIRMAN_BOARD');
+  const [username, setUsername] = useState('chairman_demo');
   const [password, setPassword] = useState('demo@123');
+  const [mobileNumber, setMobileNumber] = useState('');
+  const [otpCode, setOtpCode] = useState('');
 
-  // 2-Step Mobile OTP State
-  const [otpStepSent, setOtpStepSent] = useState(false);
-  const [loginOtp, setLoginOtp] = useState('');
-  const [devLoginOtp, setDevLoginOtp] = useState('');
-  const [statusMsg, setStatusMsg] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
-  const [loading, setLoading] = useState(false);
-
-  // Create / Forgot Password via OTP State
-  const [showResetModal, setShowResetModal] = useState(false);
-  const [resetIdentifier, setResetIdentifier] = useState('');
-  const [resetOtp, setResetOtp] = useState('');
-  const [devResetOtp, setDevResetOtp] = useState('');
+  const [isForgotMode, setIsForgotMode] = useState(false);
   const [newPassword, setNewPassword] = useState('');
-  const [resetMsg, setResetMsg] = useState('');
+  
+  const [otpSent, setOtpSent] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
 
-  const router = useRouter();
-
-  const campuses = [
-    'Chikmagalur Main Campus',
-    'Shivamogga Branch',
-    'Bengaluru South Centre'
-  ];
-
-  const directions = [
+  const portalDirections = [
     {
       id: 'CHAIRMAN_BOARD',
       title: '1. Chairman & Board',
@@ -62,40 +51,43 @@ export default function LoginPage() {
       detail: 'Campus-scoped staff workspace with departmental & facility operational authorities.'
     },
     {
-      id: 'STUDENT_PARENT',
+      id: 'STUDENT',
       title: '4. Student / Parent',
       subtitle: 'Campus Academic Marks & Read-Only Profile',
       detail: 'View Unit Test, Mid-Term, and Preparatory marks and attendance for assigned campus.'
     }
   ];
 
-  const handleDirectionSelect = (dirId) => {
+  const handlePortalChange = (dirId) => {
     setDirection(dirId);
-    setOtpStepSent(false);
-    setLoginOtp('');
-    setDevLoginOtp('');
-    setErrorMsg('');
-    setStatusMsg('');
-    if (dirId === 'CHAIRMAN_BOARD') setUsername('chairman_chigilar');
-    if (dirId === 'ADMISSION_OFFICE') setUsername('admission_officer_demo');
-    if (dirId === 'TRUST_OFFICE') setUsername('trust_officer_demo');
-    if (dirId === 'EMPLOYEES') setUsername(`${empSubRole.toLowerCase()}_demo`);
-    if (dirId === 'STUDENT_PARENT') setUsername('student_parent_demo');
+    setOtpSent(false);
+    setMessage('');
+    setError('');
+    
+    if (dirId === 'CHAIRMAN_BOARD') setUsername('chairman_demo');
+    else if (dirId === 'ADMISSION_OFFICE') setUsername('ckm_admission_1');
+    else if (dirId === 'TRUST_OFFICE') setUsername('ckm_trust_1');
+    else if (dirId === 'EMPLOYEES') setUsername(`${empSubRole.toLowerCase()}_demo`);
+    else if (dirId === 'STUDENT') setUsername('24CEI101');
   };
 
-  const handleEmpSwitch = (sub) => {
+  const handleSubRoleChange = (sub) => {
     setEmpSubRole(sub);
-    setUsername(`${sub.toLowerCase()}_demo`);
-    setOtpStepSent(false);
-    setDevLoginOtp('');
+    setOtpSent(false);
+    if (sub === 'HOD') setUsername('ckm_hod_chem');
+    else if (sub === 'PRINCIPAL') setUsername('ckm_principal_1');
+    else if (sub === 'ADMIN') setUsername('ckm_admin_1');
+    else if (sub === 'NON_TEACHING_STAFF') setUsername('ckm_staff_1');
+    else setUsername('ckm_teacher_1');
   };
 
   const getEffectiveRole = () => {
     if (direction === 'CHAIRMAN_BOARD') return 'CHAIRMAN';
     if (direction === 'ADMISSION_OFFICE') return 'ADMISSION';
     if (direction === 'TRUST_OFFICE') return 'TRUST';
+    if (direction === 'STUDENT') return 'STUDENT';
     if (direction === 'EMPLOYEES') return empSubRole;
-    return 'STUDENT';
+    return 'TEACHING_STAFF';
   };
 
   const getTargetRoute = (role) => {
@@ -113,51 +105,59 @@ export default function LoginPage() {
     return map[role] || '/dashboard/teaching';
   };
 
-  const handleSendLoginOtp = async () => {
-    setErrorMsg('');
-    setStatusMsg('');
-    if (!username.trim() || !password.trim()) {
-      setErrorMsg('Enter both username and password first.');
+  const requestOtp = async (e) => {
+    if (e) e.preventDefault();
+    setError('');
+    setMessage('');
+
+    if (!username.trim()) {
+      setError('Please enter your account username.');
+      return;
+    }
+    if (!mobileNumber.trim()) {
+      setError('Please enter your 10-digit registered mobile number to receive OTP.');
       return;
     }
 
     setLoading(true);
     try {
+      const purpose = isForgotMode ? 'PASSWORD_RESET' : '2FA_LOGIN';
       const res = await fetch('/api/auth/send-otp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier: username.trim(), purpose: '2FA_LOGIN' })
+        body: JSON.stringify({ identifier: username, mobile: mobileNumber, purpose })
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setErrorMsg(data.message || 'Could not send OTP.');
-      } else {
-        setOtpStepSent(true);
-        setStatusMsg(data.message);
-        if (data.devOtp) {
-          setDevLoginOtp(data.devOtp);
-          setLoginOtp(data.devOtp);
-        }
+        throw new Error(data.message || 'Failed to send OTP.');
       }
-    } catch {
-      setErrorMsg('Network error sending OTP.');
+      setOtpSent(true);
+      setMessage(data.message);
+    } catch (err) {
+      setError(err.message);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSubmit = async (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
-    setErrorMsg('');
-    setStatusMsg('');
+    setError('');
+    setMessage('');
 
-    if (!otpStepSent) {
-      await handleSendLoginOtp();
+    if (!otpSent) {
+      await requestOtp();
+      return;
+    }
+
+    if (!otpCode || otpCode.length !== 6) {
+      setError('Please enter the 6-digit OTP sent to your mobile phone.');
       return;
     }
 
     setLoading(true);
     const role = getEffectiveRole();
+
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -165,17 +165,16 @@ export default function LoginPage() {
         body: JSON.stringify({
           username,
           password,
+          otpCode,
           role,
           department: hodDept,
-          campus: direction === 'CHAIRMAN_BOARD' ? 'All Campuses' : selectedCampus,
-          otp: loginOtp
+          campus: direction === 'CHAIRMAN_BOARD' ? 'All Campuses' : selectedCampus
         })
       });
+
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setErrorMsg(data.message || 'OTP verification failed.');
-        setLoading(false);
-        return;
+        throw new Error(data.message || 'Login verification failed.');
       }
 
       document.cookie = `user_role=${role}; path=/`;
@@ -183,325 +182,358 @@ export default function LoginPage() {
       document.cookie = `user_dept=${encodeURIComponent(hodDept)}; path=/`;
 
       router.push(getTargetRoute(role));
-    } catch {
-      setErrorMsg('Login request failed.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
       setLoading(false);
-    }
-  };
-
-  const handleSendResetOtp = async () => {
-    setResetMsg('');
-    setErrorMsg('');
-    const target = resetIdentifier.trim() || username.trim();
-    if (!target) {
-      setResetMsg('Enter a username or mobile number.');
-      return;
-    }
-    setResetIdentifier(target);
-    const res = await fetch('/api/auth/send-otp', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ identifier: target, purpose: 'PASSWORD_RESET' })
-    });
-    const data = await res.json();
-    if (data.success) {
-      setResetMsg(data.message);
-      if (data.devOtp) {
-        setDevResetOtp(data.devOtp);
-        setResetOtp(data.devOtp);
-      }
-    } else {
-      setResetMsg(data.message || 'Failed to send reset OTP.');
     }
   };
 
   const handleResetSubmit = async (e) => {
     e.preventDefault();
-    setResetMsg('');
-    const res = await fetch('/api/auth/reset-password', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        identifier: resetIdentifier.trim() || username.trim(),
-        otp: resetOtp.trim(),
-        newPassword
-      })
-    });
-    const data = await res.json();
-    if (data.success) {
+    setError('');
+    setMessage('');
+
+    if (!otpSent) {
+      await requestOtp();
+      return;
+    }
+
+    if (!otpCode || otpCode.length !== 6) {
+      setError('Please enter the 6-digit OTP code.');
+      return;
+    }
+    if (!newPassword || newPassword.length < 6) {
+      setError('New password must be at least 6 characters long.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/reset-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: username, otpCode, newPassword })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.message || 'Password reset failed.');
+      }
+      setMessage('Password successfully reset! You can now log in with your new password.');
+      setIsForgotMode(false);
+      setOtpSent(false);
       setPassword(newPassword);
-      setResetMsg(data.message);
-      setNewPassword('');
-      setResetOtp('');
-    } else {
-      setResetMsg(data.message || 'Could not update password.');
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const effectiveRole = getEffectiveRole();
-
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-4 sm:p-8 font-sans">
-      <div className="max-w-7xl mx-auto w-full flex items-center justify-between pb-6 border-b border-slate-800">
-        <Link href="/" className="text-xs font-bold text-amber-400 hover:text-amber-300">
-          â† Back to Institution Website
-        </Link>
-        <span className="text-xs font-mono text-slate-400">
-          2-Step Mobile OTP & Password Portal
-        </span>
-      </div>
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-between p-4 md:p-8">
+      <header className="flex justify-between items-center border-b border-slate-800 pb-4 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold text-amber-400 tracking-wide">Chigilar Educational Institutions</h1>
+          <p className="text-xs text-slate-400">Institutional Governance & Management Portal</p>
+        </div>
+        <button
+          onClick={() => router.push('/')}
+          className="text-xs text-amber-400 hover:underline border border-amber-500/30 px-3 py-1.5 rounded bg-amber-500/10"
+        >
+          ← Back to Institution Website
+        </button>
+      </header>
 
-      <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 items-start my-auto py-8">
-        <div className="lg:col-span-7 space-y-5">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight">
-              Institutional Sign In
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-400 mt-1">
-              Step 1: Role, campus & credentials. Step 2: 6-digit mobile OTP verification for all profiles.
+      <main className="max-w-6xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-8 my-auto py-4">
+        {/* Portal Direction Selection */}
+        <div className="lg:col-span-7 space-y-4">
+          <div className="mb-4">
+            <h2 className="text-xl font-bold text-slate-100">Institutional Sign In</h2>
+            <p className="text-xs text-slate-400 mt-1">
+              Select target portal, provide account username & mobile number first to send 6-digit SMS OTP.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {directions.map((d) => {
-              const selected = direction === d.id;
-              return (
-                <div
-                  key={d.id}
-                  onClick={() => handleDirectionSelect(d.id)}
-                  className={`rounded-xl border p-4.5 cursor-pointer transition space-y-1.5 ${
-                    selected
-                      ? 'bg-slate-900 border-amber-500 ring-1 ring-amber-500/40'
-                      : 'bg-slate-900/50 border-slate-800 hover:border-slate-700'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-amber-400">{d.title}</span>
-                    <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                      {selected ? 'Active' : 'Portal'}
-                    </span>
-                  </div>
-                  <p className="text-xs font-semibold text-slate-200">{d.subtitle}</p>
-                  <p className="text-[11px] text-slate-400 leading-relaxed">{d.detail}</p>
+          <div className="grid grid-cols-1 gap-3">
+            {portalDirections.map((p) => (
+              <div
+                key={p.id}
+                onClick={() => handlePortalChange(p.id)}
+                className={`p-4 rounded-lg border transition-all cursor-pointer ${
+                  direction === p.id
+                    ? 'border-amber-500 bg-amber-500/10 shadow-lg shadow-amber-500/5'
+                    : 'border-slate-800 bg-slate-900/50 hover:border-slate-700'
+                }`}
+              >
+                <div className="flex justify-between items-start">
+                  <h3 className="font-semibold text-slate-200 text-sm">{p.title}</h3>
+                  <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded ${
+                    direction === p.id ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-400'
+                  }`}>
+                    {direction === p.id ? 'ACTIVE' : 'PORTAL'}
+                  </span>
                 </div>
-              );
-            })}
+                <p className="text-xs text-amber-400 font-medium mt-1">{p.subtitle}</p>
+                <p className="text-xs text-slate-400 mt-1">{p.detail}</p>
+              </div>
+            ))}
           </div>
-
-          {direction === 'EMPLOYEES' && (
-            <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 space-y-3">
-              <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                Select Employee Staff Role
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {[
-                  { id: 'TEACHING_STAFF', label: 'Teaching Staff' },
-                  { id: 'NON_TEACHING_STAFF', label: 'Facilities & Support' },
-                  { id: 'HOD', label: 'HOD (Dept Locked)' },
-                  { id: 'PRINCIPAL', label: 'Principal' },
-                  { id: 'ADMIN', label: 'System Admin' },
-                ].map((emp) => (
-                  <button
-                    key={emp.id}
-                    type="button"
-                    onClick={() => handleEmpSwitch(emp.id)}
-                    className={`px-3 py-1.5 rounded text-xs font-semibold border transition ${
-                      empSubRole === emp.id
-                        ? 'bg-amber-500 text-slate-950 border-amber-500 font-bold'
-                        : 'bg-slate-950 text-slate-300 border-slate-800 hover:border-slate-700'
-                    }`}
-                  >
-                    {emp.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
         </div>
 
-        <div className="lg:col-span-5">
-          <div className="rounded-xl bg-slate-900 border border-slate-800 p-6 sm:p-8 space-y-5 shadow-xl">
-            <div className="border-b border-slate-800 pb-4 flex items-center justify-between">
-              <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-amber-400">2-Step Sign In</div>
-                <h2 className="text-xl font-bold text-white mt-1">{effectiveRole.replace('_', ' ')} Portal</h2>
-              </div>
+        {/* Dynamic Form Area */}
+        <div className="lg:col-span-5 bg-slate-900 border border-slate-800 rounded-xl p-6 shadow-xl flex flex-col justify-between">
+          <div>
+            <div className="flex justify-between items-center mb-4 pb-3 border-b border-slate-800">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                {isForgotMode ? 'PASSWORD RESET' : `${getEffectiveRole()} PORTAL`}
+              </span>
               <button
                 type="button"
-                onClick={() => { setShowResetModal(!showResetModal); setResetIdentifier(username); }}
-                className="text-xs font-semibold text-amber-400 hover:underline"
+                onClick={() => {
+                  setIsForgotMode(!isForgotMode);
+                  setOtpSent(false);
+                  setError('');
+                  setMessage('');
+                }}
+                className="text-xs text-amber-400 hover:underline"
               >
-                {showResetModal ? 'Close Reset' : 'Create / Forgot Password'}
+                {isForgotMode ? '← Back to Login' : 'Create / Forgot Password'}
               </button>
             </div>
 
-            {showResetModal ? (
-              <form onSubmit={handleResetSubmit} className="space-y-3.5 text-xs">
-                <div className="text-sm font-bold text-white">Create or Reset Password via Mobile OTP</div>
-                {resetMsg && (
-                  <div className="p-2.5 rounded bg-slate-950 border border-amber-500/40 text-amber-300">
-                    {resetMsg} {devResetOtp && <span className="font-mono font-bold">[Dev OTP: {devResetOtp}]</span>}
-                  </div>
-                )}
-                <div>
-                  <label className="block font-bold text-slate-300 mb-1">Username or Mobile</label>
-                  <input
-                    type="text"
-                    value={resetIdentifier}
-                    onChange={(e) => setResetIdentifier(e.target.value)}
-                    required
-                    className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-800 text-white font-mono"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="6-digit OTP"
-                    value={resetOtp}
-                    onChange={(e) => setResetOtp(e.target.value)}
-                    required
-                    className="flex-1 px-3 py-2 rounded bg-slate-950 border border-slate-800 text-white font-mono"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleSendResetOtp}
-                    className="px-3 py-2 rounded bg-slate-800 hover:bg-slate-700 text-amber-400 font-bold"
-                  >
-                    Send OTP
-                  </button>
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-300 mb-1">New Password (min 6 chars)</label>
-                  <input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    required
-                    className="w-full px-3 py-2 rounded bg-slate-950 border border-slate-800 text-white font-mono"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="w-full py-2.5 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
-                >
-                  Verify OTP & Save Password
-                </button>
-              </form>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-4 text-xs">
-                {errorMsg && (
-                  <div className="p-2.5 rounded bg-rose-950/70 border border-rose-800 text-rose-300">
-                    {errorMsg}
-                  </div>
-                )}
-                {statusMsg && (
-                  <div className="p-2.5 rounded bg-emerald-950/60 border border-emerald-800 text-emerald-300">
-                    {statusMsg} {devLoginOtp && <span className="font-mono font-bold">[Dev OTP: {devLoginOtp}]</span>}
-                  </div>
-                )}
+            {error && (
+              <div className="mb-4 p-3 bg-red-950/80 border border-red-500/50 rounded text-red-200 text-xs">
+                {error}
+              </div>
+            )}
+            {message && (
+              <div className="mb-4 p-3 bg-emerald-950/80 border border-emerald-500/50 rounded text-emerald-200 text-xs">
+                {message}
+              </div>
+            )}
 
-                {direction !== 'CHAIRMAN_BOARD' && (
+            {!isForgotMode ? (
+              /* LOGIN FORM */
+              <form onSubmit={handleLoginSubmit} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Target Campus</label>
+                  <select
+                    value={selectedCampus}
+                    onChange={(e) => setSelectedCampus(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="Chikmagalur Main Campus">Chikmagalur Main Campus</option>
+                    <option value="Shivamogga Regional Campus">Shivamogga Regional Campus</option>
+                    <option value="Bengaluru South Campus">Bengaluru South Campus</option>
+                  </select>
+                </div>
+
+                {direction === 'EMPLOYEES' && (
                   <div>
-                    <label className="block font-bold text-amber-400 mb-1.5 uppercase tracking-wider">
-                      Assigned Campus
-                    </label>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">Select Employee Staff Role</label>
                     <select
-                      value={selectedCampus}
-                      onChange={(e) => setSelectedCampus(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded bg-slate-950 border border-amber-500/40 text-white font-semibold"
+                      value={empSubRole}
+                      onChange={(e) => handleSubRoleChange(e.target.value)}
+                      className="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
                     >
-                      {campuses.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
+                      <option value="TEACHING_STAFF">Teaching Staff (Faculty)</option>
+                      <option value="HOD">Head of Department (HOD)</option>
+                      <option value="PRINCIPAL">Principal</option>
+                      <option value="NON_TEACHING_STAFF">Facilities / Non-Teaching Staff</option>
+                      <option value="ADMIN">System Administrator</option>
                     </select>
                   </div>
                 )}
 
-                {effectiveRole === 'HOD' && (
+                {empSubRole === 'HOD' && direction === 'EMPLOYEES' && (
                   <div>
-                    <label className="block font-bold text-amber-400 mb-1.5 uppercase tracking-wider">
-                      Department Lock
-                    </label>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">HOD Department</label>
                     <select
                       value={hodDept}
                       onChange={(e) => setHodDept(e.target.value)}
-                      className="w-full px-3.5 py-2.5 rounded bg-slate-950 border border-slate-700 text-white font-semibold"
+                      className="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
                     >
-                      {ALL_DEPARTMENTS.map((dept) => (
-                        <option key={dept} value={dept}>Department of {dept}</option>
+                      {ALL_DEPARTMENTS.map((d) => (
+                        <option key={d} value={d}>{d}</option>
                       ))}
                     </select>
                   </div>
                 )}
 
                 <div>
-                  <label className="block font-bold text-slate-300 mb-1.5 uppercase tracking-wider">Username</label>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Account Username</label>
                   <input
                     type="text"
                     value={username}
-                    onChange={(e) => { setUsername(e.target.value); setOtpStepSent(false); }}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Enter username"
+                    className="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
                     required
-                    className="w-full px-3.5 py-2.5 rounded bg-slate-950 border border-slate-800 text-white font-mono"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-bold text-slate-300 mb-1.5 uppercase tracking-wider">Password</label>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Password</label>
                   <input
                     type="password"
                     value={password}
-                    onChange={(e) => { setPassword(e.target.value); setOtpStepSent(false); }}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter password"
+                    className="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
                     required
-                    className="w-full px-3.5 py-2.5 rounded bg-slate-950 border border-slate-800 text-white font-mono"
                   />
                 </div>
 
-                {otpStepSent && (
-                  <div className="p-3 rounded-lg bg-slate-950 border border-amber-500/50 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="font-bold text-amber-400 uppercase tracking-wider">
-                        Step 2: Mobile OTP (6 Digits)
-                      </label>
+                {/* Mandatory Mobile Entry */}
+                <div>
+                  <div className="flex justify-between items-center mb-1">
+                    <label className="block text-xs font-medium text-amber-400">Registered Mobile Number (Required for SMS OTP)</label>
+                    {otpSent && (
                       <button
                         type="button"
-                        onClick={handleSendLoginOtp}
-                        className="text-[11px] text-slate-400 hover:text-amber-400 underline"
+                        onClick={requestOtp}
+                        className="text-[11px] text-amber-400 hover:underline"
                       >
-                        Resend OTP
+                        Resend SMS
                       </button>
-                    </div>
+                    )}
+                  </div>
+                  <input
+                    type="tel"
+                    value={mobileNumber}
+                    onChange={(e) => setMobileNumber(e.target.value)}
+                    placeholder="Enter 10-digit mobile number (e.g. 9900000005)"
+                    className="w-full bg-slate-950 border border-amber-500/40 rounded px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                    required
+                  />
+                </div>
+
+                {otpSent && (
+                  <div>
+                    <label className="block text-xs font-medium text-amber-400 mb-1">Enter 6-Digit SMS OTP</label>
                     <input
                       type="text"
                       maxLength={6}
-                      value={loginOtp}
-                      onChange={(e) => setLoginOtp(e.target.value)}
-                      placeholder="Enter 6-digit OTP"
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value)}
+                      placeholder="6-Digit Mobile OTP"
+                      className="w-full bg-slate-950 border border-amber-500 rounded px-3 py-2 text-center text-sm font-mono tracking-widest text-amber-400 focus:outline-none"
                       required
-                      className="w-full px-3.5 py-2 rounded bg-slate-900 border border-slate-700 text-white font-mono text-sm tracking-widest"
                     />
                   </div>
                 )}
 
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full py-3 px-4 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow"
-                >
-                  {loading
-                    ? 'Processing...'
-                    : otpStepSent
-                      ? `Verify OTP & Enter ${effectiveRole.replace('_', ' ')}`
-                      : 'Step 1: Send Mobile OTP'}
-                </button>
+                <div className="pt-2">
+                  {!otpSent ? (
+                    <button
+                      type="button"
+                      onClick={requestOtp}
+                      disabled={loading}
+                      className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded text-xs transition-colors disabled:opacity-50"
+                    >
+                      {loading ? 'Sending SMS OTP...' : 'Step 1: Verify Mobile & Send SMS OTP'}
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded text-xs transition-colors disabled:opacity-50"
+                    >
+                      {loading ? 'Verifying OTP & Logging In...' : `Step 2: Verify OTP & Enter ${getEffectiveRole()}`}
+                    </button>
+                  )}
+                </div>
+              </form>
+            ) : (
+              /* FORGOT / RESET PASSWORD FORM */
+              <form onSubmit={handleResetSubmit} className="space-y-4">
+                <p className="text-xs text-slate-400">
+                  Enter your registered username and 10-digit mobile number to send a reset OTP via SMS.
+                </p>
+
+                <div>
+                  <label className="block text-xs font-medium text-slate-300 mb-1">Account Username</label>
+                  <input
+                    type="text"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="Enter account username"
+                    className="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-amber-400 mb-1">Registered Mobile Number</label>
+                  <input
+                    type="tel"
+                    value={mobileNumber}
+                    onChange={(e) => setMobileNumber(e.target.value)}
+                    placeholder="Enter 10-digit registered mobile number"
+                    className="w-full bg-slate-950 border border-amber-500/40 rounded px-3 py-2 text-xs text-slate-100 focus:outline-none focus:border-amber-500"
+                    required
+                  />
+                </div>
+
+                {otpSent && (
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-amber-400 mb-1">Enter 6-Digit SMS OTP</label>
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={otpCode}
+                        onChange={(e) => setOtpCode(e.target.value)}
+                        placeholder="6-digit OTP code"
+                        className="w-full bg-slate-950 border border-amber-500 rounded px-3 py-2 text-center text-sm font-mono tracking-widest text-amber-400 focus:outline-none"
+                        required
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-slate-300 mb-1">New Password</label>
+                      <input
+                        type="password"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Enter new password (min 6 chars)"
+                        className="w-full bg-slate-950 border border-slate-800 rounded px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-500"
+                        required
+                      />
+                    </div>
+                  </>
+                )}
+
+                <div className="pt-2">
+                  {!otpSent ? (
+                    <button
+                      type="button"
+                      onClick={requestOtp}
+                      disabled={loading}
+                      className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded text-xs transition-colors disabled:opacity-50"
+                    >
+                      {loading ? 'Sending Reset SMS...' : 'Request Reset OTP via SMS'}
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      disabled={loading}
+                      className="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold py-2.5 px-4 rounded text-xs transition-colors disabled:opacity-50"
+                    >
+                      {loading ? 'Resetting Password...' : 'Verify OTP & Reset Password'}
+                    </button>
+                  )}
+                </div>
               </form>
             )}
           </div>
         </div>
-      </div>
+      </main>
 
-      <div className="text-center text-xs text-slate-500 pt-4 border-t border-slate-900">
-        Chigilar Educational Institutions â€¢ 2-Step Mobile OTP Enabled for All Profiles
-      </div>
+      <footer className="border-t border-slate-800 pt-4 text-center text-xs text-slate-400">
+        Chigilar Educational Institutions © 2026 • 24/7 Cloud Stack powered by Neon PostgreSQL & Vercel
+      </footer>
     </div>
   );
 }
