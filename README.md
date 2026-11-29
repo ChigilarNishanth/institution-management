@@ -3,7 +3,7 @@
 [![Next.js 16](https://img.shields.io/badge/Next.js-16-black?logo=next.js)](https://nextjs.org/)
 [![Neon PostgreSQL](https://img.shields.io/badge/Database-Neon_PostgreSQL-00e599?logo=postgresql)](https://neon.tech/)
 [![Deployment: Vercel](https://img.shields.io/badge/Deployment-Vercel-black?logo=vercel)](https://vercel.com/)
-[![License: Not specified](https://img.shields.io/badge/License-not%20specified-lightgrey.svg)](LICENSE)
+![License: Not specified](https://img.shields.io/badge/License-not%20specified-lightgrey.svg)
 
 **Institutional Governance & Multi-Portal Management System** for Chigilar Educational Institutions.
 
@@ -63,14 +63,14 @@ The PostgreSQL schema is in [`lib/schema_pg.sql`](lib/schema_pg.sql). The reposi
 | `campus_facilities` | Campus facility inventory, operational status, and management information. |
 | `audit_logs` | Actor, role, campus, action, target, timestamp, and JSON details for audit events. |
 
-The SQL files do not provide a complete production migration framework. Review the applicable schema and seed data before applying it to any database, and replace or remove demo data before deployment.
+The SQL files do not provide a complete production migration framework. Review the applicable schema and seed data before applying it to any database, and replace or remove demo data before deployment. Schema variants are not identical; in particular, `lib/schema_pg.sql` does not define `users.email`, although the OTP route queries that column. Add and populate the required email column as part of your reviewed database migration before using email OTP with this schema.
 
 ## Authentication and Security Status
 
 The repository contains building blocks for email OTP authentication, but the current login flow is **not production-ready as an enforced 2-step verification system**:
 
 1. The login screen/API accepts username, password, and a six-digit OTP field.
-2. `POST /api/auth/send-otp` looks up the username, checks the submitted email against the account email when one is present, creates a six-digit code with a 10-minute expiry, stores it in `otps`, writes an OTP-request audit event, and calls `sendEmailOTP` in `lib/email.js`.
+2. `POST /api/auth/send-otp` looks up the username, checks the submitted email against the account email when one is present, creates a six-digit code with a 10-minute expiry, stores it in `otps`, writes an OTP-request audit event, and calls `sendEmailOTP` in `lib/email.js`. The PostgreSQL schema must define `users.email` for this query to work.
 3. `lib/email.js` sends mail through Gmail SMTP when `EMAIL_USER` and `EMAIL_PASS` are configured. Without them it logs the OTP to the server console in simulation mode; this mode is for local development only.
 4. **Current gap:** `POST /api/auth/login` checks that the password and OTP fields are present and that the OTP has six characters, but does not verify the password or match the OTP to an unexpired database record. Do not treat successful responses from this endpoint as authenticated access until those checks are implemented and tested.
 5. The login route sets `user_role`, `user_campus`, and `user_dept` cookies (plus `user_name`). The middleware currently redirects dashboard requests only when `user_role` is absent; it does not validate a signed session. Cookie options also do not currently enforce `HttpOnly`, `Secure`, or `SameSite`.
